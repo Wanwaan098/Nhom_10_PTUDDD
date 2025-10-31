@@ -3,7 +3,7 @@ import '../../domain/entities/booking_entity.dart';
 
 class BookingModel extends Booking {
   BookingModel({
-    required super.id,
+    super.id,  // Optional (String?)
     required super.userId,
     required super.roomId,
     required super.roomType,
@@ -17,7 +17,7 @@ class BookingModel extends Booking {
 
   factory BookingModel.fromMap(Map<String, dynamic> map, String id) {
     return BookingModel(
-      id: id,
+      id: id,  // id từ Firestore
       userId: map['userId'] ?? '',
       roomId: map['roomId'] ?? '',
       roomType: map['roomType'] ?? '',
@@ -42,8 +42,7 @@ class BookingModel extends Booking {
       'name': name,
       'phone': phone,
       'payment': payment,
-      'createdAt': FieldValue.serverTimestamp(), // Đảm bảo đúng kiểu
+      'createdAt': FieldValue.serverTimestamp(),
     };
   }
 }
-

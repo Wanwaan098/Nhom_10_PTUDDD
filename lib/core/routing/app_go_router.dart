@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:ngoctran/core/presentation/widget/customer_bottom_nav.dart';
+
 import 'package:ngoctran/core/routing/app_routes.dart';
 import 'package:ngoctran/features/auth/presentation/pages/login_page.dart';
 import 'package:ngoctran/features/auth/presentation/pages/signup_page.dart';
@@ -51,7 +51,7 @@ class AppGoRouter {
           final int currentIndex = _getIndexForLocation(state.matchedLocation);
           return Scaffold(
             body: child,
-            bottomNavigationBar: CustomerBottomNav(initialIndex: currentIndex),
+           
           );
         },
         routes: [

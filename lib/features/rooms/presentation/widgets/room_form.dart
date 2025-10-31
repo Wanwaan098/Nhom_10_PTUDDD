@@ -23,7 +23,7 @@ class _RoomFormState extends State<RoomForm> {
   String tinhTrang = 'Trống';
 
   @override
-  void initState() {
+  void initState() {//các ô nhập tự động điền sẵn dl cũ
     super.initState();
     soPhongCtrl = TextEditingController(text: widget.room?.soPhong ?? '');
     tangCtrl = TextEditingController(text: widget.room?.tang ?? '');
@@ -42,7 +42,7 @@ class _RoomFormState extends State<RoomForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return Dialog(// hộp thoại
       insetPadding: const EdgeInsets.all(30),
       child: Container(
         width: 700,
@@ -119,11 +119,11 @@ class _RoomFormState extends State<RoomForm> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
+                    TextButton(//nút hủy
+                        onPressed: () => Navigator.pop(context),// đóng dialog
                         child: const Text('Hủy')),
                     const SizedBox(width: 8),
-                    ElevatedButton.icon(
+                    ElevatedButton.icon( 
                       onPressed: () {
                         if (_formKey.currentState!.validate()) {
                           widget.onSubmit(Room(

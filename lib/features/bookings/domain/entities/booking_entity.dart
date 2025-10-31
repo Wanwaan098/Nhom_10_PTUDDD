@@ -1,5 +1,6 @@
 class Booking {
-  final String id;
+  final String? id;  // Thay đổi: id giờ là optional (String?)
+  //final String id;
   final String userId;
   final String roomId;
   final String roomType;
@@ -11,7 +12,8 @@ class Booking {
   final DateTime createdAt;
 
   Booking({
-    required this.id,
+    this.id,
+    //required this.id,
     required this.userId,
     required this.roomId,
     required this.roomType,

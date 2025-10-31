@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ngoctran/core/routing/app_routes.dart';
+import 'package:ngoctran/features/bookings/domain/usecases/create_booking_usecase.dart';
+import 'package:ngoctran/features/bookings/data/repositories/booking_repository_impl.dart';
+import 'package:ngoctran/features/bookings/data/datasources/booking_remote_datasource.dart';
+import 'package:ngoctran/features/bookings/data/models/booking_model.dart';
 import 'package:ngoctran/features/rooms/data/models/room_model.dart';
 
 class BookingPage extends StatefulWidget {
@@ -15,17 +18,37 @@ class BookingPage extends StatefulWidget {
 
 class _BookingPageState extends State<BookingPage> {
   final _formKey = GlobalKey<FormState>();
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _addressController = TextEditingController();
-  final TextEditingController _noteController = TextEditingController();
-  final TextEditingController _peopleController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _noteController = TextEditingController();
+  final _peopleController = TextEditingController();
 
   String _payment = 'Tiền mặt';
   DateTime? _checkInDate;
   DateTime? _checkOutDate;
   bool _loading = false;
+
+  late final CreateBooking _createBookingUseCase;
+
+  @override
+  void initState() {
+    super.initState();
+    final repository = BookingRepositoryImpl(BookingRemoteDataSource());
+    _createBookingUseCase = CreateBooking(repository);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _noteController.dispose();
+    _peopleController.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickCheckInDate() async {
     final picked = await showDatePicker(
@@ -63,14 +86,6 @@ class _BookingPageState extends State<BookingPage> {
 
   Future<void> _bookRoom() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_checkInDate == null || _checkOutDate == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Vui lòng chọn ngày check-in và check-out'),
-        ),
-      );
-      return;
-    }
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -80,40 +95,32 @@ class _BookingPageState extends State<BookingPage> {
       return;
     }
 
-    final total = _calculateTotal();
+    if (_checkInDate == null || _checkOutDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng chọn ngày check-in và check-out'),
+        ),
+      );
+      return;
+    }
+
+    final booking = BookingModel(
+      id: '',
+      userId: user.uid,
+      roomId: widget.room.id,
+      roomType: widget.room.loaiPhong,
+      roomNumber: widget.room.soPhong,
+      price: widget.room.giaDem,
+      name: _nameController.text,
+      phone: _phoneController.text,
+      payment: _payment,
+      createdAt: DateTime.now(),
+    );
 
     setState(() => _loading = true);
-
     try {
-      final bookingRef = FirebaseFirestore.instance.collection('bookings');
+      await _createBookingUseCase.call(booking);
 
-      // 1️⃣ Tạo mới booking
-      await bookingRef.add({
-        'userId': user.uid,
-        'roomId': widget.room.id,
-        'roomType': widget.room.loaiPhong,
-        'roomNumber': widget.room.soPhong,
-        'price': widget.room.giaDem,
-        'total': total,
-        'name': _nameController.text,
-        'phone': _phoneController.text,
-        'email': _emailController.text,
-        'address': _addressController.text,
-        'note': _noteController.text,
-        'people': int.tryParse(_peopleController.text) ?? 1,
-        'payment': _payment,
-        'checkInDate': Timestamp.fromDate(_checkInDate!),
-        'checkOutDate': Timestamp.fromDate(_checkOutDate!),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      // 2️⃣ Cập nhật tình trạng phòng → "Đã đặt"
-      await FirebaseFirestore.instance
-          .collection('rooms')
-          .doc(widget.room.id)
-          .update({'tinhTrang': 'Đã đặt'});
-
-      // 3️⃣ Thông báo thành công
       if (!mounted) return;
       setState(() => _loading = false);
 
@@ -125,11 +132,9 @@ class _BookingPageState extends State<BookingPage> {
           duration: Duration(seconds: 2),
         ),
       );
-      // 4️⃣ Chờ 1s rồi chuyển về trang chủ
+
       await Future.delayed(const Duration(seconds: 1));
-      if (mounted) {
-        context.go(AppRoutes.home);
-      }
+      if (mounted) context.go(AppRoutes.home);
     } catch (e) {
       setState(() => _loading = false);
       ScaffoldMessenger.of(
@@ -140,12 +145,6 @@ class _BookingPageState extends State<BookingPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.room.id.isEmpty) {
-      return const Scaffold(
-        body: Center(child: Text('Không tìm thấy thông tin phòng')),
-      );
-    }
-
     final total = _calculateTotal();
 
     return Scaffold(
@@ -156,14 +155,15 @@ class _BookingPageState extends State<BookingPage> {
         centerTitle: true,
         elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Form(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Padding(
+              padding: const EdgeInsets.all(16),
+              child: Form(
                 key: _formKey,
                 child: ListView(
                   children: [
+                    // Thông tin phòng
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -178,7 +178,6 @@ class _BookingPageState extends State<BookingPage> {
                         ],
                       ),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12),
@@ -187,12 +186,6 @@ class _BookingPageState extends State<BookingPage> {
                               width: 120,
                               height: 120,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                width: 120,
-                                height: 120,
-                                color: Colors.grey[300],
-                                child: const Icon(Icons.image_not_supported),
-                              ),
                             ),
                           ),
                           const SizedBox(width: 16),
@@ -229,16 +222,10 @@ class _BookingPageState extends State<BookingPage> {
                         ],
                       ),
                     ),
+
                     const SizedBox(height: 24),
 
-                    const Text(
-                      'Thông tin đặt phòng',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    // Ngày checkin - checkout
                     Row(
                       children: [
                         Expanded(
@@ -253,7 +240,6 @@ class _BookingPageState extends State<BookingPage> {
                                 _checkInDate == null
                                     ? 'Chưa chọn'
                                     : '${_checkInDate!.day}/${_checkInDate!.month}/${_checkInDate!.year}',
-                                style: const TextStyle(fontSize: 16),
                               ),
                             ),
                           ),
@@ -271,13 +257,13 @@ class _BookingPageState extends State<BookingPage> {
                                 _checkOutDate == null
                                     ? 'Chưa chọn'
                                     : '${_checkOutDate!.day}/${_checkOutDate!.month}/${_checkOutDate!.year}',
-                                style: const TextStyle(fontSize: 16),
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
+
                     const SizedBox(height: 16),
                     if (total > 0)
                       Container(
@@ -297,46 +283,21 @@ class _BookingPageState extends State<BookingPage> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'Tổng tiền cần thanh toán:',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.black87,
-                              ),
+                              'Tổng tiền:',
+                              style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                             Text(
                               '${total.toStringAsFixed(0)} VNĐ',
                               style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
                                 color: Colors.purple,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _peopleController,
-                      decoration: _inputDecoration(
-                        'Số lượng người',
-                        Icons.people_outline,
-                      ),
-                      keyboardType: TextInputType.number,
-                      validator: (v) => v == null || v.isEmpty
-                          ? 'Vui lòng nhập số lượng người'
-                          : null,
-                    ),
-                    const SizedBox(height: 24),
 
-                    const Text(
-                      'Thông tin khách hàng',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 24),
                     TextFormField(
                       controller: _nameController,
                       decoration: _inputDecoration(
@@ -352,46 +313,13 @@ class _BookingPageState extends State<BookingPage> {
                       controller: _phoneController,
                       decoration: _inputDecoration(
                         'Số điện thoại',
-                        Icons.phone_android,
+                        Icons.phone,
                       ),
-                      keyboardType: TextInputType.phone,
                       validator: (v) => v == null || v.isEmpty
                           ? 'Vui lòng nhập số điện thoại'
                           : null,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _emailController,
-                      decoration: _inputDecoration(
-                        'Email',
-                        Icons.email_outlined,
-                      ),
-                      keyboardType: TextInputType.emailAddress,
-                      validator: (v) =>
-                          v == null || v.isEmpty ? 'Vui lòng nhập email' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _addressController,
-                      decoration: _inputDecoration(
-                        'Địa chỉ',
-                        Icons.home_outlined,
-                      ),
-                      validator: (v) => v == null || v.isEmpty
-                          ? 'Vui lòng nhập địa chỉ'
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _noteController,
-                      decoration: _inputDecoration(
-                        'Ghi chú (tuỳ chọn)',
-                        Icons.note_alt_outlined,
-                      ),
-                      maxLines: 3,
-                    ),
-                    const SizedBox(height: 16),
-
                     DropdownButtonFormField<String>(
                       initialValue: _payment,
                       decoration: _inputDecoration(
@@ -406,59 +334,24 @@ class _BookingPageState extends State<BookingPage> {
                       onChanged: (v) => setState(() => _payment = v!),
                     ),
                     const SizedBox(height: 30),
-
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              side: const BorderSide(
-                                color: Colors.purpleAccent,
-                              ),
-                            ),
-                            child: const Text(
-                              'HUỶ',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.purpleAccent,
-                              ),
-                            ),
-                          ),
+                    ElevatedButton(
+                      onPressed: _bookRoom,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.purpleAccent,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: _bookRoom,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.purpleAccent,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              elevation: 4,
-                            ),
-                            child: const Text(
-                              'XÁC NHẬN',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
+                      child: const Text(
+                        'XÁC NHẬN',
+                        style: TextStyle(fontSize: 16, color: Colors.white),
+                      ),
                     ),
                   ],
                 ),
               ),
-      ),
+            ),
     );
   }
 

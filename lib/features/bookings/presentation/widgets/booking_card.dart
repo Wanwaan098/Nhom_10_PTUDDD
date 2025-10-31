@@ -1,8 +1,9 @@
+
 import 'package:flutter/material.dart';
-import '../../data/models/booking_model.dart';
+import '../../domain/entities/booking_entity.dart'; 
 
 class BookingCard extends StatelessWidget {
-  final BookingModel booking;
+  final Booking booking; 
   const BookingCard({super.key, required this.booking});
 
   @override
